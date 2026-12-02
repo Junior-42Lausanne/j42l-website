@@ -15,6 +15,7 @@ services:
      - CHOKIDAR_USEPOLLING=true
      - CHOKIDAR_INTERVAL=100
      - WATCHPACK_POLLING=true
+     - STRAPI_API_URL=http://strapi-app:1337
     env_file: "./next/.env"
     restart: unless-stopped
     depends_on:

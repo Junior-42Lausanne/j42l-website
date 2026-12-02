@@ -40,7 +40,8 @@ This website showcases Junior 42 Lausanne's commitment to professionalism and ou
 		<pre>
 		COMPOSE_BAKE=
 		STRAPI_API_TOKEN=
-		STRAPI_API_URL=
+		STRAPI_API_URL=http://localhost:1337
+		NEXT_PUBLIC_STRAPI_URL=http://localhost:1337
 		STRAPI_URL=</pre>
 		</details>
 	*	<details>
@@ -125,7 +126,7 @@ Please refer to Dokploy documentation for general navigation and common usage. W
 		JWT_SECRET=
 		COMPOSE_BAKE=
 		STRAPI_API_TOKEN=
-		STRAPI_API_URL=
+		STRAPI_API_URL=http://strapi-app:1337
 		STRAPI_URL=</pre>
 		</details>
 	* Staging:

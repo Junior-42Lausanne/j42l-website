@@ -15,6 +15,7 @@ services:
       - PORT=3001
       - HOST=0.0.0.0
       - NODE_ENV=production
+      - STRAPI_API_URL=${STRAPI_API_URL:-http://strapi-app:1337}
     depends_on:
       - strapi-app
     restart: unless-stopped

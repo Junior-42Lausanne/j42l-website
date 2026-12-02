@@ -1,8 +1,10 @@
 import qs from 'qs';
 import type { Locale } from '@/utils/type';
 
-const baseUrl = "http://strapi-app:1337";
-// const baseUrl = "http://localhost:1337";
+const baseUrl =
+	process.env.STRAPI_API_URL ||
+	process.env.NEXT_PUBLIC_STRAPI_URL ||
+	"http://localhost:1337";
 
 const SLUG_SEGMENT_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -130,14 +132,14 @@ export async function getStrapiData(path: string, query: string) {
 	const response = await fetch(url.href);
 	if (response.status == 404) {
 		console.error("Ressources not found");
-		return {type: "NOT_FOUND" as const};
+		return { type: "NOT_FOUND" as const };
 	}
 	if (!response.ok) {
 		throw new Error(`STRAPI_ERROR_${response.status}`);
 	}
 	const data = await response.json();
-	
-	return {type: "OK" as const, data};
+
+	return { type: "OK" as const, data };
 }
 
 /*
@@ -145,6 +147,7 @@ export async function getStrapiData(path: string, query: string) {
 */
 export async function getStrapiPageBySlug(segments: string[], locale: Locale) {
 	const filters = buildPageRouteFilters(segments);
+
 	if (!filters) {
 		return { type: "NOT_FOUND" as const };
 	}
@@ -170,6 +173,10 @@ export async function getStrapiPageBySlug(segments: string[], locale: Locale) {
 		return { type: "NOT_FOUND" as const };
 	}
 
+	console.log('==========================');
+	console.dir('filters', result);
+	console.log('==========================');
+
 	const page = result.data?.data?.[0];
 	if (!page) {
 		return { type: "NOT_FOUND" as const };
@@ -181,7 +188,7 @@ export async function getStrapiPageBySlug(segments: string[], locale: Locale) {
 /*
 * Strapi API call for Global
 */
-export async function getStrapiGlobalData(locale : Locale) {
+export async function getStrapiGlobalData(locale: Locale) {
 	const url = new URL("/api/global", baseUrl);
 	url.search = qs.stringify({
 		locale: locale,
@@ -235,7 +242,7 @@ export async function getStrapiGlobalData(locale : Locale) {
 		throw new Error(`STRAPI_GLOBAL_ERROR_${response.status}`);
 	}
 	const data = await response.json();
-	
+
 	return data;
 }
 
@@ -264,7 +271,7 @@ export async function getStrapiNavBarMenuData(locale: Locale) {
 		throw new Error(`STRAPI_NAVBAR_ERROR_${response.status}`);
 	}
 	const data = await response.json();
-	
+
 	return data;
 }
 
@@ -317,8 +324,8 @@ export async function getStrapiMetadata(
 	} catch (error) {
 		console.error(`Meta data, using default. ${error}`);
 		return {
-				title: fallbackTitle,
-				description: fallbackDescription,
+			title: fallbackTitle,
+			description: fallbackDescription,
 		};
 	}
 }

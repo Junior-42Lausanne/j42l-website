@@ -1,5 +1,8 @@
 .gitignore
 .agents
+.codex
+.cloude
+.aws
 
 *.env
 *.env.production
