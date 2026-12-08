@@ -1,9 +1,45 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getStrapiGlobalData } from "@/utils/fetchStrapiData";
+import { LAST_RESORT_SEO } from "@/utils/seo";
+import { getSiteUrl } from "@/utils/utils";
 import NavBar from "@/sections/NavBar";
 import Footer from "@/sections/Footer";
 import { ALLOWED_LOCALES, type Locale } from "@/utils/type";
 import HtmlLang from "@/components/HtmlLang";
+
+export async function generateMetadata({
+	params,
+}: {
+	params: Promise<{ lang: string }>;
+}): Promise<Metadata> {
+	const { lang } = await params;
+	const locale: Locale = ALLOWED_LOCALES.includes(lang as Locale)
+		? (lang as Locale)
+		: "en";
+
+	let globalData = null;
+	try {
+		globalData = await getStrapiGlobalData(locale);
+	} catch (error) {
+		console.warn(`Global SEO metadata (${locale}). ${error}`);
+	}
+
+	const fallback = LAST_RESORT_SEO[locale];
+	const defaultTitle =
+		globalData?.data?.defaultMetaTitle?.trim() || fallback.title;
+	const defaultDescription =
+		globalData?.data?.defaultMetaDescription?.trim() || fallback.description;
+
+	return {
+		metadataBase: new URL(getSiteUrl()),
+		title: {
+			template: "%s - J42L",
+			default: defaultTitle,
+		},
+		description: defaultDescription,
+	};
+}
 
 export default async function LocaleLayout({
 	children,

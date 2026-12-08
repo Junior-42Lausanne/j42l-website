@@ -37,27 +37,10 @@ export async function generateMetadata({
 		return {};
 	}
 
-	let metaTitle = null;
-	let metaDescription = null;
-	if (locale === "de") {
-		metaTitle = "Startseite - J42L";
-		metaDescription = "Junior 42 Lausanne";
-	} else if (locale === "fr") {
-		metaTitle = "Accueil - J42L";
-		metaDescription = "Junior 42 Lausanne";
-	} else {
-		metaTitle = "Home - J42L";
-		metaDescription = "Junior 42 Lausanne";
-	}
-	const metadata = await getStrapiMetadata(
-		path,
-		metaTitle,
-		metaDescription,
-		locale
-	);
+	const metadata = await getStrapiMetadata(path, locale);
 	return {
-		title: metadata.title,
-		description: metadata.description,
+		...(metadata.title ? { title: metadata.title } : {}),
+		...(metadata.description ? { description: metadata.description } : {}),
 	};
 }
 
