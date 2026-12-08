@@ -209,6 +209,12 @@ export async function getStrapiPageBySlug(segments: string[], locale: Locale) {
 type StrapiPageSlugEntry = {
 	menu?: string | null;
 	slug?: string | null;
+	updatedAt?: string | null;
+};
+
+export type SitemapRouteGroup = {
+	routeKey: string;
+	locales: Partial<Record<Locale, string | null>>;
 };
 
 /*
@@ -324,6 +330,124 @@ export async function getAllPublishedPageSlugs(): Promise<
 		);
 		return [];
 	}
+}
+
+/*
+* Strapi API helper for app/sitemap.ts.
+* Collects published Home (/api/accueil) and subpage (/api/pages) routes across all locales
+* together with per-locale updatedAt timestamps for localized hreflang sitemap entries.
+*/
+export async function getStrapiSitemapData(): Promise<SitemapRouteGroup[]> {
+	const baseUrl = getStrapiApiBaseUrl();
+	const fetchOptions = getStrapiFetchOptions();
+	const routeMap = new Map<string, Partial<Record<Locale, string | null>>>();
+
+	const recordLocaleRoute = (
+		routeKey: string,
+		locale: Locale,
+		updatedAt?: string | null
+	) => {
+		const existing = routeMap.get(routeKey) ?? {};
+		const prevDate = existing[locale];
+		if (
+			!(locale in existing) ||
+			(updatedAt && (!prevDate || updatedAt > prevDate))
+		) {
+			existing[locale] = updatedAt ?? null;
+		}
+		routeMap.set(routeKey, existing);
+	};
+
+	const localeSnapshots = await Promise.all(
+		ALLOWED_LOCALES.map(async (locale) => {
+			const homeUrl = new URL("/api/accueil", baseUrl);
+			homeUrl.search = qs.stringify(
+				{
+					locale,
+					fields: ["updatedAt"],
+				},
+				{ encodeValuesOnly: true }
+			);
+
+			const homeResponse = await fetch(homeUrl.href, fetchOptions);
+			let homeUpdatedAt: string | null | undefined = undefined;
+			if (homeResponse.status !== 404) {
+				if (!homeResponse.ok) {
+					throw new Error(`STRAPI_ACCUEIL_SITEMAP_HTTP_${homeResponse.status}`);
+				}
+				const homeJson = await homeResponse.json();
+				if (homeJson?.data) {
+					homeUpdatedAt = homeJson.data.updatedAt ?? null;
+				}
+			}
+
+			const entries: StrapiPageSlugEntry[] = [];
+			let page = 1;
+			let pageCount = 1;
+
+			do {
+				const pagesUrl = new URL("/api/pages", baseUrl);
+				pagesUrl.search = qs.stringify(
+					{
+						locale,
+						fields: ["menu", "slug", "updatedAt"],
+						pagination: {
+							page,
+							pageSize: 100,
+						},
+					},
+					{ encodeValuesOnly: true }
+				);
+
+				const pagesResponse = await fetch(pagesUrl.href, fetchOptions);
+				if (!pagesResponse.ok) {
+					throw new Error(`STRAPI_PAGES_SITEMAP_HTTP_${pagesResponse.status}`);
+				}
+
+				const pagesJson = await pagesResponse.json();
+				if (Array.isArray(pagesJson?.data)) {
+					entries.push(...pagesJson.data);
+				}
+				pageCount = pagesJson?.meta?.pagination?.pageCount ?? 1;
+				page += 1;
+			} while (page <= pageCount);
+
+			return { locale, homeUpdatedAt, entries };
+		})
+	);
+
+	for (const { locale, homeUpdatedAt, entries } of localeSnapshots) {
+		if (homeUpdatedAt !== undefined) {
+			recordLocaleRoute("", locale, homeUpdatedAt);
+		}
+
+		for (const entry of entries) {
+			const rawSlug = entry?.slug?.trim();
+			if (!rawSlug) continue;
+
+			const rawMenu = entry?.menu?.trim();
+			const segments = rawMenu
+				? [...rawMenu.split("/").filter(Boolean), rawSlug]
+				: [rawSlug];
+
+			if (
+				segments.length === 0 ||
+				!segments.every((seg) => SLUG_SEGMENT_REGEX.test(seg))
+			) {
+				continue;
+			}
+
+			recordLocaleRoute(segments.join("/"), locale, entry?.updatedAt ?? null);
+		}
+	}
+
+	return Array.from(routeMap.entries())
+		.sort(([a], [b]) => {
+			if (a === "") return -1;
+			if (b === "") return 1;
+			return a.localeCompare(b);
+		})
+		.map(([routeKey, locales]) => ({ routeKey, locales }));
 }
 
 /*
