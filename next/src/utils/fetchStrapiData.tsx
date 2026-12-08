@@ -1,13 +1,37 @@
 import qs from 'qs';
-import type { Locale } from '@/utils/type';
+import { ALLOWED_LOCALES, type Locale } from '@/utils/type';
 import { LAST_RESORT_SEO, normalizePageTitle } from '@/utils/seo';
 
 export { LAST_RESORT_SEO, normalizePageTitle };
 
-const baseUrl =
-	process.env.STRAPI_API_URL ||
-	process.env.NEXT_PUBLIC_STRAPI_URL ||
-	"http://localhost:1337";
+export const DEFAULT_REVALIDATE_SECONDS = 3600;
+
+export function getStrapiApiBaseUrl(): string {
+	return (
+		process.env.STRAPI_API_URL?.trim() ||
+		process.env.NEXT_PUBLIC_STRAPI_URL?.trim() ||
+		"http://localhost:1337"
+	).replace(/\/+$/, "");
+}
+
+export function getRevalidateSeconds(): number {
+	const raw = Number(process.env.STRAPI_REVALIDATE_SECONDS);
+	return Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_REVALIDATE_SECONDS;
+}
+
+function getStrapiFetchOptions(): RequestInit & {
+	next: { revalidate: number };
+} {
+	const headers: Record<string, string> = {};
+	const token = process.env.STRAPI_API_TOKEN?.trim();
+	if (token) {
+		headers["Authorization"] = `Bearer ${token}`;
+	}
+	return {
+		headers,
+		next: { revalidate: getRevalidateSeconds() },
+	};
+}
 
 const SLUG_SEGMENT_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -108,15 +132,29 @@ function buildPageRouteFilters(segments: string[]) {
 	};
 }
 
+export function getHomeBlocksQuery(locale: Locale): string {
+	return qs.stringify(
+		{
+			locale,
+			populate: {
+				blocks: {
+					on: PAGE_BLOCKS_POPULATE,
+				},
+			},
+		},
+		{ encodeValuesOnly: true }
+	);
+}
+
 /*
 * Strapi API call to get Page Data
 * param1: url to call, this corresponds to Strapi endpoint url. Eg: "/api/accueil"
 * param2: the query converted by qs
 */
 export async function getStrapiData(path: string, query: string) {
-	const url = new URL(path, baseUrl);
+	const url = new URL(path, getStrapiApiBaseUrl());
 	url.search = query;
-	const response = await fetch(url.href);
+	const response = await fetch(url.href, getStrapiFetchOptions());
 	if (response.status == 404) {
 		console.error("Ressources not found");
 		return { type: "NOT_FOUND" as const };
@@ -160,10 +198,6 @@ export async function getStrapiPageBySlug(segments: string[], locale: Locale) {
 		return { type: "NOT_FOUND" as const };
 	}
 
-	console.log('==========================');
-	console.dir('filters', result);
-	console.log('==========================');
-
 	const page = result.data?.data?.[0];
 	if (!page) {
 		return { type: "NOT_FOUND" as const };
@@ -172,11 +206,131 @@ export async function getStrapiPageBySlug(segments: string[], locale: Locale) {
 	return { type: "OK" as const, data: page };
 }
 
+type StrapiPageSlugEntry = {
+	menu?: string | null;
+	slug?: string | null;
+};
+
+/*
+* Build-time helper for app/[lang]/page.tsx generateStaticParams.
+* Returns published home locales, or [] if Strapi is unreachable during a cold Docker build.
+*/
+export async function getPublishedHomeLocales(): Promise<{ lang: Locale }[]> {
+	try {
+		const checks = await Promise.all(
+			ALLOWED_LOCALES.map(async (locale) => {
+				const result = await getStrapiData(
+					"/api/accueil",
+					getHomeBlocksQuery(locale)
+				);
+				if (result.type === "NOT_FOUND") {
+					return null;
+				}
+				const blocks = result.data?.data?.blocks;
+				return Array.isArray(blocks) && blocks.length > 0
+					? { lang: locale }
+					: null;
+			})
+		);
+
+		return checks.filter((item): item is { lang: Locale } => item !== null);
+	} catch (error) {
+		console.warn(
+			`[generateStaticParams] Strapi unreachable at build time for /api/accueil (${error}); home pages will generate via ISR on first request.`
+		);
+		return [];
+	}
+}
+
+/*
+* Build-time helper for app/[lang]/[...slug]/page.tsx generateStaticParams.
+* Paginates published Page entries across all locales, or returns [] if Strapi is unreachable.
+*/
+export async function getAllPublishedPageSlugs(): Promise<
+	{ lang: Locale; slug: string[] }[]
+> {
+	const baseUrl = getStrapiApiBaseUrl();
+	const fetchOptions = getStrapiFetchOptions();
+	const seen = new Set<string>();
+	const params: { lang: Locale; slug: string[] }[] = [];
+
+	try {
+		const localeResults = await Promise.all(
+			ALLOWED_LOCALES.map(async (locale) => {
+				const entries: StrapiPageSlugEntry[] = [];
+				let page = 1;
+				let pageCount = 1;
+
+				do {
+					const url = new URL("/api/pages", baseUrl);
+					url.search = qs.stringify(
+						{
+							locale,
+							fields: ["menu", "slug"],
+							pagination: {
+								page,
+								pageSize: 100,
+							},
+						},
+						{ encodeValuesOnly: true }
+					);
+
+					const response = await fetch(url.href, fetchOptions);
+					if (!response.ok) {
+						throw new Error(`STRAPI_PAGES_HTTP_${response.status}`);
+					}
+
+					const json = await response.json();
+					if (Array.isArray(json?.data)) {
+						entries.push(...json.data);
+					}
+					pageCount = json?.meta?.pagination?.pageCount ?? 1;
+					page += 1;
+				} while (page <= pageCount);
+
+				return { locale, entries };
+			})
+		);
+
+		for (const { locale, entries } of localeResults) {
+			for (const entry of entries) {
+				const rawSlug = entry?.slug?.trim();
+				if (!rawSlug) continue;
+
+				const rawMenu = entry?.menu?.trim();
+				const segments = rawMenu
+					? [...rawMenu.split("/").filter(Boolean), rawSlug]
+					: [rawSlug];
+
+				if (
+					segments.length === 0 ||
+					!segments.every((seg) => SLUG_SEGMENT_REGEX.test(seg))
+				) {
+					continue;
+				}
+
+				const key = `${locale}:${segments.join("/")}`;
+				if (!seen.has(key)) {
+					seen.add(key);
+					params.push({ lang: locale, slug: segments });
+				}
+			}
+		}
+
+		return params;
+	} catch (error) {
+		console.warn(
+			`[generateStaticParams] Strapi unreachable at build time for /api/pages (${error}); subpages will generate via ISR on first request.`
+		);
+		return [];
+	}
+}
+
 /*
 * Strapi API call for Global
 */
 export async function getStrapiGlobalData(locale: Locale) {
-	const url = new URL("/api/global", baseUrl);
+	const url = new URL("/api/global", getStrapiApiBaseUrl());
 	url.search = qs.stringify({
 		locale: locale,
 		populate: {
@@ -224,7 +378,7 @@ export async function getStrapiGlobalData(locale: Locale) {
 			},
 		},
 	});
-	const response = await fetch(url.href);
+	const response = await fetch(url.href, getStrapiFetchOptions());
 	if (!response.ok) {
 		throw new Error(`STRAPI_GLOBAL_ERROR_${response.status}`);
 	}
@@ -237,7 +391,7 @@ export async function getStrapiGlobalData(locale: Locale) {
 * Strapi API call for NavBar Menu
 */
 export async function getStrapiNavBarMenuData(locale: Locale) {
-	const url = new URL("/api/navbar-menu", baseUrl);
+	const url = new URL("/api/navbar-menu", getStrapiApiBaseUrl());
 	url.search = qs.stringify({
 		locale: locale,
 		populate: {
@@ -253,7 +407,7 @@ export async function getStrapiNavBarMenuData(locale: Locale) {
 			},
 		},
 	});
-	const response = await fetch(url.href);
+	const response = await fetch(url.href, getStrapiFetchOptions());
 	if (!response.ok) {
 		throw new Error(`STRAPI_NAVBAR_ERROR_${response.status}`);
 	}
@@ -266,12 +420,12 @@ export async function getStrapiNavBarMenuData(locale: Locale) {
 * Strapi API call for Contact Detail
 */
 export async function getStrapiContactDetailsData(locale: Locale) {
-	const url = new URL("/api/contact-information", baseUrl);
+	const url = new URL("/api/contact-information", getStrapiApiBaseUrl());
 	url.search = qs.stringify({
 		locale: locale,
 		populate: "*",
 	});
-	const response = await fetch(url.href);
+	const response = await fetch(url.href, getStrapiFetchOptions());
 	if (!response.ok) {
 		throw new Error(`STRAPI_CONTACT_INFORMATION_ERROR_${response.status}`);
 	}
@@ -286,13 +440,13 @@ export async function getStrapiMetadata(
 	path: string,
 	locale: Locale
 ): Promise<{ title?: string; description?: string }> {
-	const url = new URL(path, baseUrl);
+	const url = new URL(path, getStrapiApiBaseUrl());
 	url.search = qs.stringify({
 		locale: locale,
 		fields: ["metaTitle", "metaDescription"],
 	});
 	try {
-		const response = await fetch(url.href);
+		const response = await fetch(url.href, getStrapiFetchOptions());
 		if (!response.ok) {
 			console.warn(
 				`Failed to fetch metadata from ${path} (${locale}): HTTP ${response.status}`
@@ -331,7 +485,7 @@ export async function getStrapiPageMetadata(
 		};
 	}
 
-	const url = new URL("/api/pages", baseUrl);
+	const url = new URL("/api/pages", getStrapiApiBaseUrl());
 	url.search = qs.stringify(
 		{
 			locale,
@@ -345,7 +499,7 @@ export async function getStrapiPageMetadata(
 	);
 
 	try {
-		const response = await fetch(url.href);
+		const response = await fetch(url.href, getStrapiFetchOptions());
 		if (!response.ok) {
 			console.warn(
 				`Failed to fetch page metadata for /${locale}/${segments.join("/")}: HTTP ${response.status}`

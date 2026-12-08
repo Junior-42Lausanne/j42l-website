@@ -1,13 +1,18 @@
-export const dynamic = "force-dynamic";
-
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import {
+	getAllPublishedPageSlugs,
 	getStrapiPageBySlug,
 	getStrapiPageMetadata,
 } from "@/utils/fetchStrapiData";
 import { blockRenderer, type Block } from "@/utils/render";
 import { ALLOWED_LOCALES, type SlugPageParams } from "@/utils/type";
+
+export const dynamicParams = true;
+
+export async function generateStaticParams() {
+	return await getAllPublishedPageSlugs();
+}
 
 export async function generateMetadata({
 	params,

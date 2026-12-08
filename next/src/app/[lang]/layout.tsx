@@ -81,13 +81,13 @@ export default async function LocaleLayout({
 		<div>
 			<HtmlLang locale={locale} />
 			{
-				global
+				navBar
 					? <NavBar locale={locale} blocks={navBar} />
 					: null
 			}
 			<div>{children}</div>
 			{
-				global
+				footer
 					? <Footer locale={locale} blocks={footer} />
 					: null
 			}

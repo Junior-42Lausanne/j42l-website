@@ -10,23 +10,26 @@
 <pre>
 COMPOSE_BAKE=
 STRAPI_API_TOKEN=
+STRAPI_REVALIDATE_SECONDS=3600
 STRAPI_API_URL=http://localhost:1337
 NEXT_PUBLIC_STRAPI_URL=http://localhost:1337
 STRAPI_URL=</pre>
 </details>
 
 Set these values in `next/.env` when running Next.js directly on your machine.
-`STRAPI_API_URL` is used by server-side requests. If unset, it falls back to
-`NEXT_PUBLIC_STRAPI_URL`, then `http://localhost:1337`.
+`STRAPI_API_URL` is used by server-side requests (and optional `STRAPI_API_TOKEN` adds a `Bearer` header). If unset, `STRAPI_API_URL` falls back to `NEXT_PUBLIC_STRAPI_URL`, then `http://localhost:1337`.
 
 The local development and staging Compose files override `STRAPI_API_URL` with
 `http://strapi-app:1337` so Next.js can reach Strapi on the Docker network.
-Dokploy staging and production use the same default, with an optional
-`STRAPI_API_URL` override in the root `.env` / Dokploy environment settings.
+Dokploy staging and production use the same runtime default (`http://strapi-app:1337`), with an optional `STRAPI_API_URL` override in the root `.env` / Dokploy environment settings.
 Keep `NEXT_PUBLIC_STRAPI_URL` accessible from the browser: use
 `http://localhost:1337` locally, `https://admin.staging.j42l.ch` for staging,
-and `https://admin.j42l.ch` for production. Dokploy passes this public URL at
-build time for media rendering; the server API URL is read at runtime.
+and `https://admin.j42l.ch` for production.
+
+### Static generation & ISR caching
+Pages under `/[lang]` and `/[lang]/[...slug]` are statically generated at build time via `generateStaticParams` and revalidated using Incremental Static Regeneration (ISR) every `STRAPI_REVALIDATE_SECONDS` seconds (default: `3600`).
+- Newly published Strapi pages render on their first request without requiring a Docker rebuild (`dynamicParams = true`).
+- If Strapi is unreachable during a cold `docker build`, `generateStaticParams` logs a warning and returns `[]` so the image build still succeeds and pages populate via ISR on first request.
 
 <br>
 
