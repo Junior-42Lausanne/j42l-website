@@ -13,6 +13,7 @@ STRAPI_API_TOKEN=
 STRAPI_REVALIDATE_SECONDS=3600
 STRAPI_API_URL=http://localhost:1337
 NEXT_PUBLIC_STRAPI_URL=http://localhost:1337
+NEXT_PUBLIC_SITE_URL=https://j42l.ch
 STRAPI_URL=</pre>
 </details>
 
@@ -49,5 +50,5 @@ The general flow is as below:
 <br>
 
 ### SEO: sitemap.xml and robots.txt
-- The sitemap.xml file is generated programatically from [sitemap.ts](./src/app/sitemap.ts).
-- The robots.txt file is generated programatically from [robots.ts](./src/app/robots.ts).
+- `sitemap.xml` is generated dynamically from [sitemap.ts](./src/app/sitemap.ts) by querying Strapi (`/api/accueil` and `/api/pages`, including `/legals/*`) across `en`, `fr`, and `de` with `xhtml:link` `hreflang` alternates and `updatedAt` timestamps (canonical domain via `NEXT_PUBLIC_SITE_URL`, defaulting to `https://j42l.ch`). If Strapi is unreachable during a cold build, it falls back to localized Home entries and revalidates via ISR.
+- `robots.txt` is generated from [robots.ts](./src/app/robots.ts), allowing `/` (including `/legals/*`) on production and disallowing `/` (with an empty `sitemap.xml`) when `STAGING=true`.
