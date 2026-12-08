@@ -1,30 +1,20 @@
-export const dynamic = "force-dynamic";
-
-import qs from "qs";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import {
+	getHomeBlocksQuery,
+	getPublishedHomeLocales,
 	getStrapiData,
 	getStrapiMetadata,
-	PAGE_BLOCKS_POPULATE,
 } from "@/utils/fetchStrapiData";
 import { blockRenderer, type Block } from "@/utils/render";
-import { ALLOWED_LOCALES, type LangParams, type Locale } from "@/utils/type";
+import { ALLOWED_LOCALES, type LangParams } from "@/utils/type";
+
+export const dynamicParams = true;
 
 const path = "/api/accueil";
 
-function getQueryHome(locale: Locale) {
-	return qs.stringify(
-		{
-			locale,
-			populate: {
-				blocks: {
-					on: PAGE_BLOCKS_POPULATE,
-				},
-			},
-		},
-		{ encodeValuesOnly: true }
-	);
+export async function generateStaticParams() {
+	return await getPublishedHomeLocales();
 }
 
 export async function generateMetadata({
@@ -61,7 +51,7 @@ export default async function Home({
 
 	let strapiData;
 	try {
-		strapiData = await getStrapiData(path, getQueryHome(locale));
+		strapiData = await getStrapiData(path, getHomeBlocksQuery(locale));
 	} catch (error) {
 		console.error(`Page Home. ${error}`);
 		throw error;
