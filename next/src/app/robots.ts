@@ -1,23 +1,24 @@
-import type { MetadataRoute } from 'next'
- 
-export default function robots(): MetadataRoute.Robots {
-    const isStaging : boolean = process.env.STAGING === 'true';
+import type { MetadataRoute } from "next";
+import { getSiteUrl } from "@/utils/utils";
 
-    if (isStaging) {
-        return {
-            rules: {
-                userAgent: '*',
-                disallow: '/',
-            },
-        };
-    } else {
-        return {
-            rules: {
-                userAgent: '*',
-                allow: '/',
-                disallow: '/legals',
-            },
-            sitemap: 'https://j42l.ch/sitemap.xml',
-        }
-    }
+export const revalidate = 3600;
+
+export default function robots(): MetadataRoute.Robots {
+	if (process.env.STAGING === "true") {
+		return {
+			rules: {
+				userAgent: "*",
+				disallow: "/",
+			},
+		};
+	}
+
+	const siteUrl = getSiteUrl();
+	return {
+		rules: {
+			userAgent: "*",
+			allow: "/",
+		},
+		sitemap: `${siteUrl}/sitemap.xml`,
+	};
 }
