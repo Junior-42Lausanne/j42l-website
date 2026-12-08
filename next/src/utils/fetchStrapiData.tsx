@@ -1,5 +1,8 @@
 import qs from 'qs';
 import type { Locale } from '@/utils/type';
+import { LAST_RESORT_SEO, normalizePageTitle } from '@/utils/seo';
+
+export { LAST_RESORT_SEO, normalizePageTitle };
 
 const baseUrl =
 	process.env.STRAPI_API_URL ||
@@ -103,22 +106,6 @@ function buildPageRouteFilters(segments: string[]) {
 		menu: { $eq: menu },
 		slug: { $eq: pageSlug },
 	};
-}
-
-function humanizeSlug(slug?: string): string {
-	if (!slug) return "J42L";
-	if (slug.toLowerCase() === "j42l") return "J42L";
-	return slug
-		.split("-")
-		.filter(Boolean)
-		.map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-		.join(" ");
-}
-
-function withBrandSuffix(title: string): string {
-	const trimmed = title.trim();
-	if (!trimmed) return "J42L";
-	return /[-|]\s*j42l$/i.test(trimmed) ? trimmed : `${trimmed} - J42L`;
 }
 
 /*
@@ -297,35 +284,34 @@ export async function getStrapiContactDetailsData(locale: Locale) {
 */
 export async function getStrapiMetadata(
 	path: string,
-	fallbackTitle: string,
-	fallbackDescription: string,
 	locale: Locale
-) {
+): Promise<{ title?: string; description?: string }> {
 	const url = new URL(path, baseUrl);
 	url.search = qs.stringify({
 		locale: locale,
 		fields: ["metaTitle", "metaDescription"],
-	})
+	});
 	try {
-		const response = await fetch(url.href, { cache: 'no-store' });
+		const response = await fetch(url.href);
 		if (!response.ok) {
-			console.error(`HTTP error! status: ${response.status}`);
-			console.error(`Fail to get metadata, using default.`);
+			console.warn(
+				`Failed to fetch metadata from ${path} (${locale}): HTTP ${response.status}`
+			);
 			return {
-				title: fallbackTitle,
-				description: fallbackDescription,
+				title: undefined,
+				description: undefined,
 			};
 		}
 		const data = await response.json();
 		return {
-			title: data?.data?.metaTitle || fallbackTitle,
-			description: data?.data?.metaDescription || fallbackDescription,
+			title: normalizePageTitle(data?.data?.metaTitle),
+			description: data?.data?.metaDescription?.trim() || undefined,
 		};
 	} catch (error) {
-		console.error(`Meta data, using default. ${error}`);
+		console.warn(`Failed to fetch metadata from ${path} (${locale}): ${error}`);
 		return {
-			title: fallbackTitle,
-			description: fallbackDescription,
+			title: undefined,
+			description: undefined,
 		};
 	}
 }
@@ -336,14 +322,12 @@ export async function getStrapiMetadata(
 export async function getStrapiPageMetadata(
 	segments: string[],
 	locale: Locale
-) {
-	const fallbackTitle = withBrandSuffix(humanizeSlug(segments.at(-1)));
-	const fallbackDescription = "Junior 42 Lausanne";
+): Promise<{ title?: string; description?: string }> {
 	const filters = buildPageRouteFilters(segments);
 	if (!filters) {
 		return {
-			title: fallbackTitle,
-			description: fallbackDescription,
+			title: undefined,
+			description: undefined,
 		};
 	}
 
@@ -361,28 +345,31 @@ export async function getStrapiPageMetadata(
 	);
 
 	try {
-		const response = await fetch(url.href, { cache: "no-store" });
+		const response = await fetch(url.href);
 		if (!response.ok) {
-			console.error(`HTTP error! status: ${response.status}`);
-			console.error(`Fail to get page metadata, using default.`);
+			console.warn(
+				`Failed to fetch page metadata for /${locale}/${segments.join("/")}: HTTP ${response.status}`
+			);
 			return {
-				title: fallbackTitle,
-				description: fallbackDescription,
+				title: undefined,
+				description: undefined,
 			};
 		}
 		const json = await response.json();
-		const page = json?.data?.[0];
+		const entry = json?.data?.[0];
 		return {
 			title:
-				page?.metaTitle ||
-				(page?.title ? withBrandSuffix(page.title) : fallbackTitle),
-			description: page?.metaDescription || fallbackDescription,
+				normalizePageTitle(entry?.metaTitle) ??
+				normalizePageTitle(entry?.title),
+			description: entry?.metaDescription?.trim() || undefined,
 		};
 	} catch (error) {
-		console.error(`Page meta data, using default. ${error}`);
+		console.warn(
+			`Failed to fetch page metadata for /${locale}/${segments.join("/")}: ${error}`
+		);
 		return {
-			title: fallbackTitle,
-			description: fallbackDescription,
+			title: undefined,
+			description: undefined,
 		};
 	}
 }

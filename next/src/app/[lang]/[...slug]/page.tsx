@@ -21,8 +21,8 @@ export async function generateMetadata({
 
 	const metadata = await getStrapiPageMetadata(slug, lang);
 	return {
-		title: metadata.title,
-		description: metadata.description,
+		...(metadata.title ? { title: metadata.title } : {}),
+		...(metadata.description ? { description: metadata.description } : {}),
 	};
 }
 
