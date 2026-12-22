@@ -22,13 +22,22 @@ async function validateUniqueRoute(event: {
   }
 
   // Determine effective slug, menu, and documentId (handling partial updates)
-  let currentDocId = data.documentId as string | undefined;
+  let currentDocId =
+    (data.documentId as string | undefined) ??
+    (typeof where?.documentId === 'string' ? where.documentId : undefined);
   let currentMenu = data.menu as string | null | undefined;
   let currentSlug = data.slug as string | undefined;
 
-  if ((!currentSlug || currentMenu === undefined || !currentDocId) && where?.id) {
+  const existingWhere =
+    where?.id !== undefined
+      ? { id: where.id }
+      : typeof where?.documentId === 'string'
+        ? { documentId: where.documentId }
+        : null;
+
+  if ((!currentSlug || currentMenu === undefined || !currentDocId) && existingWhere) {
     const existing = await strapi.db.query('api::page.page').findOne({
-      where: { id: where.id },
+      where: existingWhere,
       select: ['documentId', 'menu', 'slug'],
     });
     if (existing) {

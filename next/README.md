@@ -28,9 +28,9 @@ Keep `NEXT_PUBLIC_STRAPI_URL` accessible from the browser: use
 and `https://admin.j42l.ch` for production.
 
 ### Static generation & ISR caching
-Pages under `/[lang]` and `/[lang]/[...slug]` are statically generated at build time via `generateStaticParams` and revalidated using Incremental Static Regeneration (ISR) every `STRAPI_REVALIDATE_SECONDS` seconds (default: `3600`).
-- Newly published Strapi pages render on their first request without requiring a Docker rebuild (`dynamicParams = true`).
-- If Strapi is unreachable during a cold `docker build`, `generateStaticParams` logs a warning and returns `[]` so the image build still succeeds and pages populate via ISR on first request.
+Pages under `/[lang]` and `/[lang]/[...slug]` use Incremental Static Regeneration (ISR) every `STRAPI_REVALIDATE_SECONDS` seconds (default: `3600`), with `dynamicParams = true` so newly published Strapi pages render on their first request without requiring a Docker rebuild.
+- `generateStaticParams` prerenders pages at build time only when Strapi is reachable during `next build`.
+- On Dokploy, `STRAPI_API_URL=http://strapi-app:1337` is used at runtime and `strapi-app` is not running during `docker build`: `generateStaticParams` logs a warning, returns `[]`, and pages are generated via ISR on first request. `STRAPI_API_TOKEN` is provided at runtime via `.env` and is not passed as a build argument.
 
 <br>
 

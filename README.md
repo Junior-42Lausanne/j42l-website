@@ -129,6 +129,7 @@ Please refer to Dokploy documentation for general navigation and common usage. W
 		STRAPI_API_URL=http://strapi-app:1337
 		STRAPI_URL=</pre>
 		</details>
+	* `STRAPI_API_URL=http://strapi-app:1337` is used both at runtime and during `docker build`. Because `strapi-app` is not running while the Next.js image is built, pages are not prerendered at build time on Dokploy: they are generated on first request via ISR (`STRAPI_REVALIDATE_SECONDS`, default `3600`s). `STRAPI_API_TOKEN` is injected at runtime through `.env`.
 	* Staging:
 		<pre>
 		NEXT_PUBLIC_STRAPI_URL={Staging strapi admin url}
