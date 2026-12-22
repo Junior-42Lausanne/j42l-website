@@ -1,6 +1,6 @@
 services:
   next-app:
-    container_name: J42Lweb-nextjs-staging
+    container_name: J42Lweb-nextjs-refactor-dynamic-routing
     build:
       context: ./next
       dockerfile: Dockerfile
@@ -27,7 +27,7 @@ services:
     restart: unless-stopped
 
   strapi-app:
-    container_name: J42Lweb-strapi-staging
+    container_name: J42Lweb-strapi-refactor-dynamic-routing
     build:
       context: ./strapi
       dockerfile: Dockerfile
@@ -48,7 +48,7 @@ services:
 
   db:
     image: postgres:17-alpine
-    container_name: J42Lweb-strapi-db-staging
+    container_name: J42Lweb-strapi-db-refactor-dynamic-routing
     ports:
       - 5432
     env_file:
